@@ -39,46 +39,46 @@ export default function EventForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
-      <div className="sm:col-span-2">
-        <Field label="Title *">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Field label="Title">
+        <Input required placeholder="e.g. Mock MUN: Security Council" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Date">
+          <Input type="date" required value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+        </Field>
+        <Field label="Category">
           <Input
-            required
-            placeholder="e.g. Weekly Mock MUN"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            list="category-options"
+            placeholder="Session, Workshop…"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
           />
+          <datalist id="category-options">
+            {categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
         </Field>
       </div>
-      <Field label="Date *">
-        <Input type="date" required value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-      </Field>
-      <Field label="Category">
-        <Input
-          list="category-options"
-          placeholder="Session, Meeting, Workshop"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
-        <datalist id="category-options">
-          {categories.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
-      </Field>
-      <label className="flex items-center gap-2 text-sm text-zinc-700">
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-sunken/50 p-3">
         <input
           type="checkbox"
-          className="h-4 w-4"
+          className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
           checked={mandatory}
           onChange={(e) => setMandatory(e.target.checked)}
         />
-        Mandatory event
+        <span>
+          <span className="block text-sm font-medium text-ink">Mandatory event</span>
+          <span className="block text-xs text-muted">Shown with a gold badge on the events list.</span>
+        </span>
       </label>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving...' : submitLabel}
+      <div className="flex gap-2 pt-2">
+        <Button onClick={onCancel} className="flex-1">
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={saving} className="flex-1">
+          {saving ? 'Saving…' : submitLabel}
         </Button>
       </div>
     </form>
