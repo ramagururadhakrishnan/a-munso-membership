@@ -11,7 +11,8 @@ import { filterEventsByDate } from '@/lib/stats'
 import { useQueryState } from '@/lib/use-query-state'
 import type { Attendance, AttendanceStatus, EventItem } from '@/lib/types'
 import { DateRangeFilter } from '@/app/components/filters'
-import { Badge, Button, Card, ErrorText, Field, Input, Modal, PageShell, Select } from '@/app/components/ui'
+import { Badge, Button, Card, ErrorText, Field, Input, Modal, Select } from '@/app/components/ui'
+import { PageShell } from '@/app/components/app-shell'
 import EventForm, { type EventInput } from './event-form'
 
 type Counts = Record<AttendanceStatus, number>
@@ -192,7 +193,7 @@ export default function EventsView() {
                 <Link href={`/events/${ev.id}`} className="min-w-0 flex-1 hover:text-blue-700">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{ev.title}</span>
-                    {ev.mandatory && <Badge tone="amber">Mandatory</Badge>}
+                    {ev.mandatory && <Badge tone="gold">Mandatory</Badge>}
                   </div>
                   <p className="mt-0.5 text-xs text-zinc-500">
                     {ev.event_date} • {ev.category}

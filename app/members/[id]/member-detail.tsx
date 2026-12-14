@@ -11,12 +11,13 @@ import { downloadCsv, slugify, toCsv } from '@/lib/csv'
 import { useQueryState } from '@/lib/use-query-state'
 import type { Attendance, AttendanceStatus, EventItem, Member } from '@/lib/types'
 import { DateRangeFilter, formatRange } from '@/app/components/filters'
-import { Badge, Button, Card, ErrorText, MemberTypeBadge, PageShell, Percent, StatTile } from '@/app/components/ui'
+import { Badge, Button, Card, ErrorText, MemberTypeBadge, Percent, StatTile } from '@/app/components/ui'
+import { PageShell } from '@/app/components/app-shell'
 
-const statusTone: Record<AttendanceStatus, 'emerald' | 'red' | 'amber'> = {
-  present: 'emerald',
-  absent: 'red',
-  excused: 'amber',
+const statusTone: Record<AttendanceStatus, 'present' | 'absent' | 'excused'> = {
+  present: 'present',
+  absent: 'absent',
+  excused: 'excused',
 }
 
 export default function MemberDetail() {
@@ -150,7 +151,7 @@ export default function MemberDetail() {
                           </Link>
                           {e.mandatory && (
                             <span className="ml-2">
-                              <Badge tone="amber">Mandatory</Badge>
+                              <Badge tone="gold">Mandatory</Badge>
                             </span>
                           )}
                         </td>

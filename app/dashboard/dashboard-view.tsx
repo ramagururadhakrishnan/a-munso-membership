@@ -9,6 +9,7 @@ import { computeMemberStats, filterEventsByDate, type MemberStats } from '@/lib/
 import { downloadCsv, toCsv } from '@/lib/csv'
 import { useQueryState } from '@/lib/use-query-state'
 import type { Attendance, EventItem, Member } from '@/lib/types'
+import { PageShell } from '@/app/components/app-shell'
 import { DateRangeFilter, MemberFilters, formatRange, matchesMemberFilters } from '@/app/components/filters'
 import {
   Button,
@@ -17,7 +18,6 @@ import {
   Field,
   Input,
   MemberTypeBadge,
-  PageShell,
   Percent,
   StatTile,
   cx,

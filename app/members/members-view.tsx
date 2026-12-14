@@ -9,7 +9,8 @@ import { downloadCsv, toCsv } from '@/lib/csv'
 import { useQueryState } from '@/lib/use-query-state'
 import type { Member } from '@/lib/types'
 import { MemberFilters, matchesMemberFilters } from '@/app/components/filters'
-import { Badge, Button, Card, ErrorText, Field, Input, MemberTypeBadge, Modal, PageShell } from '@/app/components/ui'
+import { Badge, Button, Card, ErrorText, Field, Input, MemberTypeBadge, Modal, } from '@/app/components/ui'
+import { PageShell } from '@/app/components/app-shell'
 import MemberForm, { type MemberInput } from './member-form'
 
 const byName = (a: Member, b: Member) => a.name.localeCompare(b.name)

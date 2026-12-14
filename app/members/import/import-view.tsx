@@ -7,7 +7,8 @@ import { loadMembers } from '@/lib/data'
 import { errorMessage } from '@/lib/fetch-all'
 import { downloadCsv, parseCsv } from '@/lib/csv'
 import type { Member, MemberType } from '@/lib/types'
-import { Badge, Button, Card, ErrorText, MemberTypeBadge, PageShell } from '@/app/components/ui'
+import { Badge, Button, Card, ErrorText, MemberTypeBadge, } from '@/app/components/ui'
+import { PageShell } from '@/app/components/app-shell'
 import type { MemberInput } from '../member-form'
 
 const TEMPLATE = 'name,roll_no,email,member_type,department\r\nJane Doe,CB.EN.U4CSE21001,jane@example.com,club,Tech\r\n'
@@ -201,9 +202,9 @@ export default function ImportView() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2 text-sm">
-              <Badge tone="emerald">{counts.ready} ready</Badge>
-              <Badge tone="zinc">{counts.skip} skipped</Badge>
-              <Badge tone="red">{counts.error} with errors</Badge>
+              <Badge tone="present">{counts.ready} ready</Badge>
+              <Badge tone="neutral">{counts.skip} skipped</Badge>
+              <Badge tone="absent">{counts.error} with errors</Badge>
             </div>
             <Button variant="primary" onClick={handleImport} disabled={importing || counts.ready === 0}>
               {importing ? 'Importing...' : `Import ${counts.ready} member${counts.ready === 1 ? '' : 's'}`}

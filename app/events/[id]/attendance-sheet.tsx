@@ -8,7 +8,8 @@ import { loadAttendance } from '@/lib/data'
 import { errorMessage, fetchAll } from '@/lib/fetch-all'
 import { downloadCsv, slugify, toCsv } from '@/lib/csv'
 import { ATTENDANCE_STATUSES, type AttendanceStatus as Status, type EventItem, type Member } from '@/lib/types'
-import { Badge, Button, ErrorText, MemberTypeBadge, PageShell, cx } from '@/app/components/ui'
+import { Badge, Button, ErrorText, MemberTypeBadge, cx } from '@/app/components/ui'
+import { PageShell } from '@/app/components/app-shell'
 
 type SheetMember = Pick<Member, 'id' | 'name' | 'roll_no' | 'member_type' | 'department' | 'is_active'>
 type View = 'all' | 'unmarked' | Status
@@ -179,7 +180,7 @@ export default function AttendanceSheet() {
               <h1 className="text-xl font-semibold sm:text-2xl">{event.title}</h1>
               <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
                 {event.event_date} • {event.category}
-                {event.mandatory && <Badge tone="amber">Mandatory</Badge>}
+                {event.mandatory && <Badge tone="gold">Mandatory</Badge>}
               </p>
             </div>
             <div className="no-print flex gap-2">
