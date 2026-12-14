@@ -22,34 +22,34 @@ export default function Navbar() {
 
   return (
     <header className="no-print border-b border-zinc-200 bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
-          <Link href="/dashboard" className="shrink-0 font-semibold text-zinc-900">
-            A-MUNSO<span className="hidden sm:inline"> Tracker</span>
-          </Link>
-          <nav className="flex gap-1 overflow-x-auto text-sm">
-            {links.map((l) => {
-              const active = pathname === l.href || pathname.startsWith(`${l.href}/`)
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  className={
-                    active
-                      ? 'rounded-md bg-blue-50 px-2.5 py-1.5 font-medium text-blue-700'
-                      : 'rounded-md px-2.5 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-                  }
-                >
-                  {l.label}
-                </Link>
-              )
-            })}
-          </nav>
-        </div>
+      {/* Phones: brand + sign out on top, tabs on a full-width second row. */}
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
+        <Link href="/dashboard" className="shrink-0 font-semibold text-zinc-900">
+          A-MUNSO Tracker
+        </Link>
+        <nav className="order-last flex w-full gap-1 text-sm sm:order-none sm:w-auto sm:flex-1">
+          {links.map((l) => {
+            const active = pathname === l.href || pathname.startsWith(`${l.href}/`)
+            return (
+              <Link
+                key={l.href}
+                href={l.href}
+                className={
+                  'flex-1 rounded-md px-2.5 py-1.5 text-center sm:flex-none ' +
+                  (active
+                    ? 'bg-blue-50 font-medium text-blue-700'
+                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900')
+                }
+              >
+                {l.label}
+              </Link>
+            )
+          })}
+        </nav>
 
         <button
           onClick={handleSignOut}
-          className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100"
+          className="ml-auto shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100"
         >
           Sign out
         </button>

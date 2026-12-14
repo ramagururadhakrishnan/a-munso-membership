@@ -131,11 +131,14 @@ export function Modal({
   open,
   onClose,
   title,
+  error,
   children,
 }: {
   open: boolean
   onClose: () => void
   title: string
+  /** Shown inside the dialog: the page behind it is covered while it is open. */
+  error?: string | null
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -164,6 +167,7 @@ export function Modal({
               ✕
             </Button>
           </div>
+          <ErrorText>{error}</ErrorText>
           {children}
         </div>
       )}

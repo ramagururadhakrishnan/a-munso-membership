@@ -140,7 +140,7 @@ export default function EventsView() {
       title="Events"
       actions={
         <>
-          <Button variant="primary" onClick={() => setAddingDate(todayLocalISO())}>
+          <Button variant="primary" onClick={() => { setError(null); setAddingDate(todayLocalISO()) }}>
             + New event
           </Button>
           <Button onClick={exportCsv} disabled={loading || visible.length === 0}>
@@ -212,7 +212,7 @@ export default function EventsView() {
                   >
                     Mark attendance
                   </Link>
-                  <Button className="px-2.5 py-1 text-xs" onClick={() => setEditing(ev)} disabled={busyId === ev.id}>
+                  <Button className="px-2.5 py-1 text-xs" onClick={() => { setError(null); setEditing(ev) }} disabled={busyId === ev.id}>
                     Edit
                   </Button>
                   <Button
@@ -229,7 +229,7 @@ export default function EventsView() {
         )}
       </div>
 
-      <Modal open={addingDate !== null} onClose={() => setAddingDate(null)} title="New event">
+      <Modal open={addingDate !== null} onClose={() => setAddingDate(null)} title="New event" error={error}>
         {addingDate !== null && (
           <EventForm
             initial={{ title: '', event_date: addingDate, category: 'General', mandatory: false }}
@@ -241,7 +241,7 @@ export default function EventsView() {
         )}
       </Modal>
 
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit event">
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit event" error={error}>
         {editing && (
           <EventForm
             key={editing.id}

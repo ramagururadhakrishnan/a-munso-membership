@@ -10,16 +10,14 @@ export type MemberStats = {
   /** Events in the selected range. */
   eventsHeld: number
   /**
-   * present / (present + absent) as a whole-number percentage. Excused and
-   * unmarked events are not counted against the member. Null if no
-   * present/absent records exist.
+   * present / events held, to one decimal. Matches the attendance_pct column
+   * of the member_attendance_summary view in Supabase. Null if no events.
    */
   percent: number | null
 }
 
-export function attendancePercent(present: number, absent: number): number | null {
-  const counted = present + absent
-  return counted === 0 ? null : Math.round((present / counted) * 100)
+export function attendancePercent(present: number, eventsHeld: number): number | null {
+  return eventsHeld === 0 ? null : Math.round((present / eventsHeld) * 1000) / 10
 }
 
 /** Key attendance rows by `${event_id}:${member_id}` for quick lookup. */
@@ -55,7 +53,7 @@ export function computeMemberStats(
       ...c,
       unmarked: Math.max(events.length - marked, 0),
       eventsHeld: events.length,
-      percent: attendancePercent(c.present, c.absent),
+      percent: attendancePercent(c.present, events.length),
     }
   })
 }

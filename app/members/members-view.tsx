@@ -106,7 +106,7 @@ export default function MembersView() {
       title="Members"
       actions={
         <>
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => { setError(null); setAdding(true) }}>
             + Add member
           </Button>
           <Link
@@ -176,7 +176,7 @@ export default function MembersView() {
                   <td className="px-4 py-3 text-zinc-600">{m.department ?? '—'}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1.5">
-                      <Button className="px-2.5 py-1 text-xs" onClick={() => setEditing(m)} disabled={busyId === m.id}>
+                      <Button className="px-2.5 py-1 text-xs" onClick={() => { setError(null); setEditing(m) }} disabled={busyId === m.id}>
                         Edit
                       </Button>
                       <Button
@@ -195,7 +195,7 @@ export default function MembersView() {
         </table>
       </Card>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add member">
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add member" error={error}>
         <MemberForm
           departments={departments}
           submitLabel="Add member"
@@ -204,7 +204,7 @@ export default function MembersView() {
         />
       </Modal>
 
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit member">
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit member" error={error}>
         {editing && (
           <MemberForm
             key={editing.id}

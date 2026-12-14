@@ -25,12 +25,12 @@ import {
 
 type SortKey = 'name' | 'department' | 'present' | 'absent' | 'excused' | 'percent'
 
-const columns: { key: SortKey; label: string; numeric?: boolean }[] = [
+const columns: { key: SortKey; label: string; numeric?: boolean; wideOnly?: boolean }[] = [
   { key: 'name', label: 'Member' },
-  { key: 'department', label: 'Department' },
+  { key: 'department', label: 'Department', wideOnly: true },
   { key: 'present', label: 'Present', numeric: true },
-  { key: 'absent', label: 'Absent', numeric: true },
-  { key: 'excused', label: 'Excused', numeric: true },
+  { key: 'absent', label: 'Absent', numeric: true, wideOnly: true },
+  { key: 'excused', label: 'Excused', numeric: true, wideOnly: true },
   { key: 'percent', label: 'Attendance', numeric: true },
 ]
 
@@ -106,7 +106,7 @@ export default function DashboardView() {
   const totals = useMemo(() => {
     const withPct = stats.filter((s) => s.percent !== null)
     const avg = withPct.length
-      ? Math.round(withPct.reduce((sum, s) => sum + (s.percent ?? 0), 0) / withPct.length)
+      ? Math.round((withPct.reduce((sum, s) => sum + (s.percent ?? 0), 0) / withPct.length) * 10) / 10
       : null
     const atRisk = withPct.filter((s) => (s.percent ?? 0) < 50).length
     return { avg, atRisk, present: stats.reduce((n, s) => n + s.present, 0) }
@@ -179,7 +179,7 @@ export default function DashboardView() {
         <StatTile
           label="Avg attendance"
           value={loading ? '…' : <Percent value={totals.avg} />}
-          hint="present ÷ (present + absent)"
+          hint="present ÷ events held"
         />
         <StatTile label="Below 50%" value={loading ? '…' : totals.atRisk} hint="members needing follow-up" />
       </div>
@@ -189,7 +189,7 @@ export default function DashboardView() {
           <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
             <tr>
               {columns.map((c) => (
-                <th key={c.key} className={cx('px-4 py-3 font-medium', c.numeric && 'text-right')}>
+                <th key={c.key} className={cx('px-4 py-3 font-medium', c.numeric && 'text-right', c.wideOnly && 'hidden sm:table-cell')}>
                   <button
                     onClick={() => toggleSort(c.key)}
                     className={cx('inline-flex items-center gap-1 hover:text-zinc-900', c.numeric && 'flex-row-reverse')}
@@ -229,10 +229,10 @@ export default function DashboardView() {
                       {!s.member.is_active && <span className="text-zinc-400">(inactive)</span>}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-zinc-600">{s.member.department ?? '—'}</td>
+                  <td className="hidden px-4 py-3 text-zinc-600 sm:table-cell">{s.member.department ?? '—'}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{s.present}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{s.absent}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{s.excused}</td>
+                  <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">{s.absent}</td>
+                  <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">{s.excused}</td>
                   <td className="px-4 py-3 text-right">
                     <Percent value={s.percent} />
                   </td>
@@ -244,8 +244,8 @@ export default function DashboardView() {
       </Card>
 
       <p className="text-xs text-zinc-500">
-        Attendance % = present ÷ (present + absent) for events in the selected range. Excused and unmarked
-        events are not counted against a member.
+        Attendance % = events attended ÷ events held in the selected range (same as the member_attendance_summary
+        view). Excused and unmarked events count as not attended.
       </p>
     </PageShell>
   )
