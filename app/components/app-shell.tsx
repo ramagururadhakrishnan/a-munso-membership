@@ -100,6 +100,12 @@ export default function AppShell({
 
   return (
     <div className="min-h-dvh bg-canvas lg:pl-64">
+      <a
+        href="#main"
+        className="no-print sr-only z-[60] rounded-lg bg-surface px-4 py-2 text-sm font-medium text-ink shadow-pop focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       {/* Desktop sidebar */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-navy text-navy-ink lg:flex">
         <Link href="/dashboard" className="flex items-center gap-3 px-6 pb-8 pt-7">
@@ -158,7 +164,7 @@ export default function AppShell({
         </div>
       </header>
 
-      <main className={cx('mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10', !hideTabs && 'pb-28 lg:pb-10')}>
+      <main id="main" tabIndex={-1} className={cx('focus:outline-none', 'mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10', !hideTabs && 'pb-28 lg:pb-10')}>
         {children}
       </main>
 

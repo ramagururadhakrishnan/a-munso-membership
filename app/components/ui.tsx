@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 import {
+  cloneElement,
+  isValidElement,
   useCallback,
   useEffect,
   useId,
@@ -85,12 +87,23 @@ export function Select({ className, ...props }: ComponentProps<'select'>) {
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const hintId = useId()
+  const control =
+    hint && isValidElement<{ 'aria-describedby'?: string }>(children)
+      ? cloneElement(children, { 'aria-describedby': hintId })
+      : children
   return (
-    <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      {children}
-      {hint && <span className="block text-xs text-muted">{hint}</span>}
-    </label>
+    <div className="space-y-1.5">
+      <label className="block space-y-1.5">
+        <span className="text-xs font-medium text-muted">{label}</span>
+        {control}
+      </label>
+      {hint && (
+        <p id={hintId} className="text-xs text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -459,7 +472,14 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
     if (open) ref.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus()
   }, [open])
 
+  const focusTrigger = () => ref.current?.querySelector<HTMLButtonElement>('button[aria-haspopup]')?.focus()
+
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Escape' && open) {
+      focusTrigger()
+      close()
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const els = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not(:disabled)') ?? [])]
@@ -480,6 +500,9 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
               role="menuitem"
               disabled={item.disabled}
               onClick={() => {
+                // Return focus to the trigger first so any dialog opened by the
+                // item hands focus back here when it closes.
+                focusTrigger()
                 close()
                 item.onSelect()
               }}
