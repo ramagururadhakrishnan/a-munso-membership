@@ -1,17 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import Navbar from '@/app/components/Navbar'
-
-type EventItem = {
-  id: string
-  title: string
-  event_date: string
-  category: string
-  mandatory: boolean
-}
+import type { EventItem } from '@/lib/types'
+import { todayLocalISO } from '@/lib/dates'
 
 export default function EventsPage() {
   const supabase = createClient()
@@ -20,12 +14,17 @@ export default function EventsPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [title, setTitle] = useState('')
-  const [eventDate, setEventDate] = useState(
-    new Date().toISOString().split('T')[0]
-  )
+  // Filled in after mount: reading the clock during render breaks prerendering.
+  const [eventDate, setEventDate] = useState('')
   const [category, setCategory] = useState('General')
   const [mandatory, setMandatory] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    startTransition(() => {
+      setEventDate((current) => current || todayLocalISO())
+    })
+  }, [])
 
   useEffect(() => {
     let ignore = false

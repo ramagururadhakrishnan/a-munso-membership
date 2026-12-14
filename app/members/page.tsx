@@ -3,16 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import Navbar from '@/app/components/Navbar'
-
-type Member = {
-  id: string
-  name: string
-  roll_no: string | null
-  email: string | null
-  member_type: 'club' | 'core'
-  department: string | null
-  is_active: boolean
-}
+import type { Member } from '@/lib/types'
 
 export default function MembersPage() {
   const supabase = createClient()
