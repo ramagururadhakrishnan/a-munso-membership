@@ -262,7 +262,3 @@ export function dateChip(qs: QS): Chip[] {
   const to = qs.get('to')
   return from || to ? [{ key: 'date', label: formatRange(from, to), onRemove: () => qs.set({ from: '', to: '' }) }] : []
 }
-
-/* Temporary aliases while pages move over (removed at the end). */
-export const MemberFilters = MemberFilterPills
-export const DateRangeFilter = DatePill

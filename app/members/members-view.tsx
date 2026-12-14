@@ -1,42 +1,85 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
-import { assertWritten, distinct, loadMembers } from '@/lib/data'
+import { assertWritten, distinct, loadAttendance, loadEvents, loadMembers } from '@/lib/data'
 import { errorMessage } from '@/lib/fetch-all'
 import { downloadCsv, toCsv } from '@/lib/csv'
+import { computeMemberStats } from '@/lib/stats'
 import { useQueryState } from '@/lib/use-query-state'
-import type { Member } from '@/lib/types'
-import { MemberFilters, matchesMemberFilters } from '@/app/components/filters'
-import { Badge, Button, Card, ErrorText, Field, Input, MemberTypeBadge, Modal, } from '@/app/components/ui'
-import { PageShell } from '@/app/components/app-shell'
+import type { Attendance, EventItem, Member } from '@/lib/types'
+import AppShell from '@/app/components/app-shell'
+import { ActiveChips, MemberFilterPills, SearchBox, matchesMemberFilters, memberFilterChips } from '@/app/components/filters'
+import { IconDownload, IconEdit, IconPlus, IconRefresh, IconUpload, IconUsers, IconX } from '@/app/components/icons'
+import { useToast } from '@/app/components/toast'
+import {
+  Avatar,
+  Badge,
+  Button,
+  Drawer,
+  EmptyState,
+  ErrorState,
+  LinkButton,
+  Menu,
+  MemberTypeBadge,
+  PageHeader,
+  Percent,
+  ProgressBar,
+  SkeletonRows,
+  cx,
+  useConfirm,
+} from '@/app/components/ui'
 import MemberForm, { type MemberInput } from './member-form'
 
 const byName = (a: Member, b: Member) => a.name.localeCompare(b.name)
 
 export default function MembersView() {
   const qs = useQueryState()
+  const toast = useToast()
+  const [confirm, confirmDialog] = useConfirm()
   const [members, setMembers] = useState<Member[]>([])
+  const [events, setEvents] = useState<EventItem[]>([])
+  const [attendance, setAttendance] = useState<Attendance[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Member | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
     let ignore = false
-    loadMembers(createClient())
-      .then((m) => !ignore && setMembers(m))
+    const supabase = createClient()
+    Promise.all([loadMembers(supabase), loadEvents(supabase), loadAttendance(supabase)])
+      .then(([m, e, a]) => {
+        if (ignore) return
+        setMembers(m)
+        setEvents(e)
+        setAttendance(a)
+        setError(null)
+      })
       .catch((err) => !ignore && setError(errorMessage(err)))
       .finally(() => !ignore && setLoading(false))
     return () => {
       ignore = true
     }
+  }, [reloadKey])
+
+  const retry = useCallback(() => {
+    setLoading(true)
+    setReloadKey((k) => k + 1)
   }, [])
 
   const departments = useMemo(() => distinct(members, (m) => m.department), [members])
+
+  // All-time attendance %, same calculation as the dashboard.
+  const percentById = useMemo(() => {
+    const map = new Map<string, number | null>()
+    for (const s of computeMemberStats(members, events, attendance)) map.set(s.member.id, s.percent)
+    return map
+  }, [members, events, attendance])
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -52,41 +95,56 @@ export default function MembersView() {
   }, [members, qs.get, search])
 
   async function addMember(values: MemberInput) {
-    setError(null)
+    setFormError(null)
     const { data, error } = await createClient().from('members').insert(values).select().single()
     if (error) {
-      setError(error.message)
+      setFormError(error.message)
       return false
     }
     setMembers((prev) => [...prev, data].sort(byName))
     setAdding(false)
+    toast({ tone: 'success', message: `Added ${data.name}` })
     return true
   }
 
   async function updateMember(id: string, values: Partial<Member>) {
-    setError(null)
-    setBusyId(id)
+    const { data, error } = await createClient().from('members').update(values).eq('id', id).select()
+    if (error) throw new Error(error.message)
+    assertWritten(data, 'update member')
+    setMembers((prev) => prev.map((m) => (m.id === id ? (data[0] as Member) : m)).sort(byName))
+  }
+
+  async function saveEdit(id: string, values: MemberInput) {
+    setFormError(null)
     try {
-      const { data, error } = await createClient().from('members').update(values).eq('id', id).select()
-      if (error) throw new Error(error.message)
-      assertWritten(data, 'update member')
-      setMembers((prev) => prev.map((m) => (m.id === id ? (data[0] as Member) : m)).sort(byName))
+      await updateMember(id, values)
+      setEditing(null)
+      toast({ tone: 'success', message: 'Member updated' })
       return true
     } catch (err) {
-      setError(errorMessage(err))
+      setFormError(errorMessage(err))
       return false
-    } finally {
-      setBusyId(null)
     }
   }
 
   async function toggleActive(m: Member) {
-    const verb = m.is_active ? 'Deactivate' : 'Reactivate'
-    const note = m.is_active
-      ? '\n\nThey will be hidden from attendance sheets. Their attendance history is kept.'
-      : ''
-    if (!window.confirm(`${verb} ${m.name}?${note}`)) return
-    await updateMember(m.id, { is_active: !m.is_active })
+    if (m.is_active) {
+      const ok = await confirm({
+        title: `Deactivate ${m.name}?`,
+        body: 'They will be hidden from attendance sheets and the default member list. Their attendance history is kept, and you can reactivate them at any time.',
+        confirmLabel: 'Deactivate',
+      })
+      if (!ok) return
+    }
+    try {
+      await updateMember(m.id, { is_active: !m.is_active })
+      toast({
+        tone: 'success',
+        message: m.is_active ? `${m.name} deactivated` : `${m.name} reactivated`,
+      })
+    } catch (err) {
+      toast({ tone: 'error', message: errorMessage(err) })
+    }
   }
 
   function exportCsv() {
@@ -101,126 +159,189 @@ export default function MembersView() {
     downloadCsv('amunso-members.csv', csv)
   }
 
+  const chips = [
+    ...(search ? [{ key: 'q', label: `“${search}”`, onRemove: () => setSearch('') }] : []),
+    ...memberFilterChips(qs),
+  ]
+  const clearAll = () => {
+    setSearch('')
+    qs.set({ type: '', dept: '', status: '' })
+  }
+
+  const menuFor = (m: Member) => (
+    <Menu
+      label={`Actions for ${m.name}`}
+      items={[
+        {
+          label: 'Edit',
+          icon: <IconEdit size={16} />,
+          onSelect: () => {
+            setFormError(null)
+            setEditing(m)
+          },
+        },
+        m.is_active
+          ? { label: 'Deactivate', icon: <IconX size={16} />, onSelect: () => toggleActive(m), danger: true }
+          : { label: 'Reactivate', icon: <IconRefresh size={16} />, onSelect: () => toggleActive(m) },
+      ]}
+    />
+  )
+
   return (
-    <PageShell
-      wide
-      title="Members"
-      actions={
-        <>
-          <Button variant="primary" onClick={() => { setError(null); setAdding(true) }}>
-            + Add member
-          </Button>
-          <Link
-            href="/members/import"
-            className="inline-flex items-center rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+    <AppShell>
+      <PageHeader
+        eyebrow="Roster"
+        title="Members"
+        description={loading ? 'Loading…' : `${visible.length} of ${members.length} members shown`}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setFormError(null)
+                setAdding(true)
+              }}
+            >
+              <IconPlus size={16} /> Add<span className="hidden sm:inline">&nbsp;member</span>
+            </Button>
+            <LinkButton href="/members/import">
+              <IconUpload size={16} /> Import<span className="hidden sm:inline">&nbsp;CSV</span>
+            </LinkButton>
+            <Button onClick={exportCsv} disabled={loading || visible.length === 0}>
+              <IconDownload size={16} /> Export
+            </Button>
+          </>
+        }
+      />
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search name, roll no, email" className="w-full sm:w-72" />
+          <MemberFilterPills qs={qs} departments={departments} />
+        </div>
+        <ActiveChips chips={chips} onClearAll={clearAll} />
+      </div>
+
+      {error && <ErrorState message={error} onRetry={retry} />}
+
+      <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        {loading ? (
+          <SkeletonRows rows={6} />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={<IconUsers />}
+            title={members.length ? 'No members match' : 'No members yet'}
+            action={
+              members.length ? (
+                <Button onClick={clearAll}>Clear filters</Button>
+              ) : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="primary" onClick={() => setAdding(true)}>
+                    <IconPlus size={16} /> Add member
+                  </Button>
+                  <LinkButton href="/members/import">
+                    <IconUpload size={16} /> Import CSV
+                  </LinkButton>
+                </div>
+              )
+            }
           >
-            Import CSV
-          </Link>
-          <Button onClick={exportCsv} disabled={loading || visible.length === 0}>
-            Export CSV
-          </Button>
-        </>
-      }
-    >
-      <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Search">
-          <Input placeholder="Name, roll no, email" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </Field>
-        <MemberFilters qs={qs} departments={departments} />
-      </Card>
-
-      <ErrorText>{error}</ErrorText>
-
-      <p className="text-sm text-zinc-500">
-        {loading ? 'Loading...' : `Showing ${visible.length} of ${members.length} members`}
-      </p>
-
-      <Card className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
-            <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="hidden px-4 py-3 font-medium md:table-cell">Roll No</th>
-              <th className="hidden px-4 py-3 font-medium lg:table-cell">Email</th>
-              <th className="px-4 py-3 font-medium">Department</th>
-              <th className="px-4 py-3 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">
-                  Loading members...
-                </td>
-              </tr>
-            ) : visible.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">
-                  {members.length === 0 ? 'No members added yet.' : 'No members match these filters.'}
-                </td>
-              </tr>
-            ) : (
-              visible.map((m) => (
-                <tr key={m.id} className={m.is_active ? '' : 'bg-zinc-50 text-zinc-500'}>
-                  <td className="px-4 py-3">
-                    <Link href={`/members/${m.id}`} className="font-medium hover:underline">
-                      {m.name}
-                    </Link>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <MemberTypeBadge type={m.member_type} />
-                      {!m.is_active && <Badge>Inactive</Badge>}
-                      <span className="text-xs text-zinc-500 md:hidden">{m.roll_no}</span>
-                    </div>
-                  </td>
-                  <td className="hidden px-4 py-3 text-zinc-600 md:table-cell">{m.roll_no ?? '—'}</td>
-                  <td className="hidden px-4 py-3 text-zinc-600 lg:table-cell">{m.email ?? '—'}</td>
-                  <td className="px-4 py-3 text-zinc-600">{m.department ?? '—'}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      <Button className="px-2.5 py-1 text-xs" onClick={() => { setError(null); setEditing(m) }} disabled={busyId === m.id}>
-                        Edit
-                      </Button>
-                      <Button
-                        className="px-2.5 py-1 text-xs"
-                        onClick={() => toggleActive(m)}
-                        disabled={busyId === m.id}
-                      >
-                        {m.is_active ? 'Deactivate' : 'Reactivate'}
-                      </Button>
-                    </div>
-                  </td>
+            {members.length ? 'Try a different search or remove a filter.' : 'Add members one by one or import your roster from a CSV file.'}
+          </EmptyState>
+        ) : (
+          <>
+            {/* Desktop table */}
+            <table className="hidden w-full text-left text-sm md:table">
+              <thead className="bg-sunken text-xs text-muted">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Member</th>
+                  <th className="px-4 py-2.5 font-medium">Department</th>
+                  <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Email</th>
+                  <th className="w-52 px-4 py-2.5 text-right font-medium">Attendance</th>
+                  <th className="w-12 px-2 py-2.5">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </Card>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {visible.map((m) => (
+                  <tr key={m.id} className={cx('transition-colors hover:bg-sunken/60', !m.is_active && 'opacity-70')}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={m.name} core={m.member_type === 'core'} />
+                        <div className="min-w-0">
+                          <Link href={`/members/${m.id}`} className="font-medium text-ink hover:text-accent hover:underline">
+                            {m.name}
+                          </Link>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                            <MemberTypeBadge type={m.member_type} />
+                            <span className="tabular-nums">{m.roll_no ?? 'No roll no'}</span>
+                            {!m.is_active && <Badge>Inactive</Badge>}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-muted">{m.department ?? '—'}</td>
+                    <td className="hidden px-4 py-3 text-muted lg:table-cell">{m.email ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      <ProgressBar value={percentById.get(m.id) ?? null} />
+                    </td>
+                    <td className="px-2 py-3">{menuFor(m)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add member" error={error}>
-        <MemberForm
-          departments={departments}
-          submitLabel="Add member"
-          onSubmit={addMember}
-          onCancel={() => setAdding(false)}
-        />
-      </Modal>
+            {/* Phone cards */}
+            <ul className="divide-y divide-line md:hidden">
+              {visible.map((m) => (
+                <li key={m.id} className={cx('flex items-center gap-3 px-4 py-3', !m.is_active && 'opacity-70')}>
+                  <Avatar name={m.name} core={m.member_type === 'core'} />
+                  <Link href={`/members/${m.id}`} className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-ink">{m.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <MemberTypeBadge type={m.member_type} />
+                      {m.department && <span>{m.department}</span>}
+                      {!m.is_active && <Badge>Inactive</Badge>}
+                    </p>
+                  </Link>
+                  <span className="text-sm">
+                    <Percent value={percentById.get(m.id) ?? null} />
+                  </span>
+                  {menuFor(m)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
 
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit member" error={error}>
+      <Drawer
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add member"
+        description="New members are active and appear on attendance sheets."
+        error={formError}
+      >
+        {adding && (
+          <MemberForm departments={departments} submitLabel="Add member" onSubmit={addMember} onCancel={() => setAdding(false)} />
+        )}
+      </Drawer>
+
+      <Drawer open={editing !== null} onClose={() => setEditing(null)} title="Edit member" error={formError}>
         {editing && (
           <MemberForm
             key={editing.id}
             initial={editing}
             departments={departments}
             submitLabel="Save changes"
-            onSubmit={async (values) => {
-              const ok = await updateMember(editing.id, values)
-              if (ok) setEditing(null)
-              return ok
-            }}
+            onSubmit={(values) => saveEdit(editing.id, values)}
             onCancel={() => setEditing(null)}
           />
         )}
-      </Modal>
-    </PageShell>
+      </Drawer>
+
+      {confirmDialog}
+    </AppShell>
   )
 }

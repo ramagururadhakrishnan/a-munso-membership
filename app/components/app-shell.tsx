@@ -191,27 +191,3 @@ export default function AppShell({
     </div>
   )
 }
-
-/** Temporary wrapper matching the old PageShell API (removed at the end). */
-export function PageShell({
-  title,
-  actions,
-  children,
-}: {
-  title?: ReactNode
-  actions?: ReactNode
-  children: ReactNode
-  wide?: boolean
-}) {
-  return (
-    <AppShell>
-      {(title || actions) && (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          {title && <h1 className="font-serif text-3xl font-medium sm:text-[2.5rem]">{title}</h1>}
-          {actions && <div className="no-print flex flex-wrap gap-2">{actions}</div>}
-        </div>
-      )}
-      {children}
-    </AppShell>
-  )
-}

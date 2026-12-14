@@ -621,9 +621,3 @@ export function ShellSkeleton({ label = 'Loading' }: { label?: string }) {
 }
 
 export const LoadingFallback = ShellSkeleton
-
-/* Temporary aliases while pages move to the new components (removed at the end). */
-export const Modal = Drawer
-export function StatTile({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
-  return <KpiCard label={label} value={value} hint={hint} />
-}

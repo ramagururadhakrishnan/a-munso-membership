@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { Member, MemberType } from '@/lib/types'
-import { Button, Field, Input, Select } from '@/app/components/ui'
+import { Button, Field, Input, cx } from '@/app/components/ui'
 
 export type MemberInput = {
   name: string
@@ -53,39 +53,68 @@ export default function MemberForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
-      <Field label="Full name *">
-        <Input required value={name} onChange={(e) => setName(e.target.value)} />
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Field label="Full name">
+        <Input required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="Roll No">
-        <Input value={rollNo} onChange={(e) => setRollNo(e.target.value)} />
-      </Field>
-      <Field label="Email">
+      <fieldset>
+        <legend className="mb-1.5 text-xs font-medium text-muted">Member type</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['club', 'Club member'],
+              ['core', 'Core team'],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className={cx(
+                'flex h-10 cursor-pointer items-center justify-center rounded-md border text-sm font-medium transition-colors',
+                memberType === value ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink hover:bg-sunken'
+              )}
+            >
+              <input
+                type="radio"
+                name="member_type"
+                value={value}
+                checked={memberType === value}
+                onChange={() => setMemberType(value as MemberType)}
+                className="sr-only"
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Roll No">
+          <Input value={rollNo} onChange={(e) => setRollNo(e.target.value)} />
+        </Field>
+        <Field label="Department / team">
+          <Input
+            list="department-options"
+            placeholder="e.g. Tech, PR"
+            value={department}
+            onChange={(e) => setDepartment(e.target.value)}
+          />
+          <datalist id="department-options">
+            {departments.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
+        </Field>
+      </div>
+      <Field label="Email" hint="Optional. Roll no and email must be unique.">
         <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
-      <Field label="Department / Team">
-        <Input
-          list="department-options"
-          placeholder="e.g. Tech, PR"
-          value={department}
-          onChange={(e) => setDepartment(e.target.value)}
-        />
-        <datalist id="department-options">
-          {departments.map((d) => (
-            <option key={d} value={d} />
-          ))}
-        </datalist>
-      </Field>
-      <Field label="Type">
-        <Select value={memberType} onChange={(e) => setMemberType(e.target.value as MemberType)}>
-          <option value="club">Club Member</option>
-          <option value="core">Core Team</option>
-        </Select>
-      </Field>
-      <div className="flex items-end justify-end gap-2">
-        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving...' : submitLabel}
+      <div className="flex gap-2 pt-2">
+        {onCancel && (
+          <Button onClick={onCancel} className="flex-1">
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" variant="primary" disabled={saving} className="flex-1">
+          {saving ? 'Saving…' : submitLabel}
         </Button>
       </div>
     </form>

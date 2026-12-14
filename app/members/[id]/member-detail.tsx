@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
@@ -10,14 +10,28 @@ import { computeMemberStats, filterEventsByDate } from '@/lib/stats'
 import { downloadCsv, slugify, toCsv } from '@/lib/csv'
 import { useQueryState } from '@/lib/use-query-state'
 import type { Attendance, AttendanceStatus, EventItem, Member } from '@/lib/types'
-import { DateRangeFilter, formatRange } from '@/app/components/filters'
-import { Badge, Button, Card, ErrorText, MemberTypeBadge, Percent, StatTile } from '@/app/components/ui'
-import { PageShell } from '@/app/components/app-shell'
+import AppShell from '@/app/components/app-shell'
+import { ActiveChips, DatePill, dateChip, formatDate, formatRange } from '@/app/components/filters'
+import { IconAlert, IconCalendar, IconChevronLeft, IconDownload, IconPrinter } from '@/app/components/icons'
+import {
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  InfoTip,
+  KpiCard,
+  MemberTypeBadge,
+  Percent,
+  Skeleton,
+  SkeletonRows,
+  cx,
+} from '@/app/components/ui'
 
-const statusTone: Record<AttendanceStatus, 'present' | 'absent' | 'excused'> = {
-  present: 'present',
-  absent: 'absent',
-  excused: 'excused',
+const statusMeta: Record<AttendanceStatus, { label: string; tone: 'present' | 'absent' | 'excused'; dot: string }> = {
+  present: { label: 'Present', tone: 'present', dot: 'bg-present' },
+  absent: { label: 'Absent', tone: 'absent', dot: 'bg-absent' },
+  excused: { label: 'Excused', tone: 'excused', dot: 'bg-excused' },
 }
 
 export default function MemberDetail() {
@@ -28,6 +42,7 @@ export default function MemberDetail() {
   const [attendance, setAttendance] = useState<Attendance[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let ignore = false
@@ -43,13 +58,19 @@ export default function MemberDetail() {
         setMember(m.data)
         setEvents(e)
         setAttendance(a)
+        setError(null)
       })
       .catch((err) => !ignore && setError(errorMessage(err)))
       .finally(() => !ignore && setLoading(false))
     return () => {
       ignore = true
     }
-  }, [id])
+  }, [id, reloadKey])
+
+  const retry = useCallback(() => {
+    setLoading(true)
+    setReloadKey((k) => k + 1)
+  }, [])
 
   const from = qs.get('from')
   const to = qs.get('to')
@@ -75,103 +96,135 @@ export default function MemberDetail() {
   const backHref = qs.queryString ? `/dashboard?${qs.queryString}` : '/dashboard'
 
   return (
-    <PageShell
-      actions={
-        member && (
-          <>
-            <Button onClick={exportCsv}>Export CSV</Button>
-            <Button onClick={() => window.print()}>Print / PDF</Button>
-          </>
-        )
-      }
-    >
-      <Link href={backHref} className="no-print text-sm text-blue-600 hover:underline">
-        ← Back to Dashboard
+    <AppShell>
+      <Link href={backHref} className="no-print inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+        <IconChevronLeft size={16} /> Dashboard
       </Link>
 
-      <ErrorText>{error}</ErrorText>
+      {error && <ErrorState message={error} onRetry={retry} />}
 
       {loading ? (
-        <p className="text-sm text-zinc-500">Loading member...</p>
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-14 w-14 rounded-full" />
+            <Skeleton className="h-10 w-64" />
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-[118px] rounded-xl" />
+            ))}
+          </div>
+          <div className="rounded-xl border border-line bg-surface">
+            <SkeletonRows />
+          </div>
+        </div>
       ) : !member ? (
-        <p className="text-sm text-red-600">Member not found.</p>
+        !error && (
+          <EmptyState icon={<IconAlert />} title="Member not found">
+            They may have been removed.{' '}
+            <Link href="/members" className="font-medium text-accent hover:underline">
+              Back to members
+            </Link>
+          </EmptyState>
+        )
       ) : (
         <>
-          <div>
-            <h1 className="text-2xl font-semibold">{member.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-              <MemberTypeBadge type={member.member_type} />
-              {member.department && <span>{member.department}</span>}
-              {member.roll_no && <span>· {member.roll_no}</span>}
-              {member.email && <span>· {member.email}</span>}
-              {!member.is_active && <Badge>Inactive</Badge>}
+          <header className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <Avatar name={member.name} core={member.member_type === 'core'} size="lg" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-ink">Member history</p>
+                <h1 className="font-serif text-3xl leading-tight sm:text-4xl">{member.name}</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                  <MemberTypeBadge type={member.member_type} />
+                  {!member.is_active && <Badge>Inactive</Badge>}
+                  {member.department && <span>{member.department}</span>}
+                  {member.roll_no && <span className="tabular-nums">· {member.roll_no}</span>}
+                  {member.email && <span>· {member.email}</span>}
+                </div>
+              </div>
             </div>
-            <p className="print-only mt-1 text-sm text-zinc-600">Period: {formatRange(from, to)}</p>
-          </div>
+            <div className="no-print flex flex-wrap gap-2">
+              <Button onClick={exportCsv}>
+                <IconDownload size={16} /> Export CSV
+              </Button>
+              <Button onClick={() => window.print()}>
+                <IconPrinter size={16} /> Print / PDF
+              </Button>
+            </div>
+          </header>
+          <p className="print-only text-sm">Period: {formatRange(from, to)}</p>
 
-          <Card className="no-print grid gap-3 p-4 sm:grid-cols-2">
-            <DateRangeFilter qs={qs} />
-          </Card>
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <DatePill qs={qs} />
+            <ActiveChips chips={dateChip(qs)} />
+          </div>
 
           {stats && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatTile label="Attendance" value={<Percent value={stats.percent} />} hint={formatRange(from, to)} />
-              <StatTile label="Present" value={stats.present} hint={`of ${stats.eventsHeld} events`} />
-              <StatTile label="Absent" value={stats.absent} />
-              <StatTile label="Excused / not marked" value={`${stats.excused} / ${stats.unmarked}`} />
+              <KpiCard emphasis label="Attendance" value={<Percent value={stats.percent} />} hint={formatRange(from, to)} />
+              <KpiCard label="Attended" value={stats.present} hint={`of ${stats.eventsHeld} events held`} />
+              <KpiCard label="Absent" value={stats.absent} />
+              <KpiCard label="Excused · not marked" value={`${stats.excused} · ${stats.unmarked}`} />
             </div>
           )}
 
-          <Card className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Event</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {eventsInRange.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-6 text-center text-zinc-500">
-                      No events in this period.
-                    </td>
-                  </tr>
-                ) : (
-                  eventsInRange.map((e) => {
-                    const status = statusByEvent.get(e.id)
-                    return (
-                      <tr key={e.id}>
-                        <td className="whitespace-nowrap px-4 py-3 tabular-nums text-zinc-600">{e.event_date}</td>
-                        <td className="px-4 py-3">
-                          <Link href={`/events/${e.id}`} className="font-medium hover:underline">
+          <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+              <h2 className="font-serif text-xl">Event history</h2>
+              <InfoTip label="How is this calculated?">
+                Attendance is the number of events attended divided by the number of events held in the selected
+                period. Excused and unmarked events count as not attended.
+              </InfoTip>
+            </div>
+            {eventsInRange.length === 0 ? (
+              <EmptyState icon={<IconCalendar />} title="No events in this period">
+                Choose a wider date range.
+              </EmptyState>
+            ) : (
+              <ol className="relative">
+                {eventsInRange.map((e, i) => {
+                  const status = statusByEvent.get(e.id)
+                  const meta = status ? statusMeta[status] : null
+                  return (
+                    <li key={e.id} className="relative flex gap-4 px-4 py-3">
+                      {/* Timeline rail */}
+                      <div className="relative flex w-3 shrink-0 justify-center" aria-hidden>
+                        <span
+                          className={cx(
+                            'absolute w-px bg-line',
+                            i === 0 ? 'top-1/2' : 'top-0',
+                            i === eventsInRange.length - 1 ? 'bottom-1/2' : '-bottom-3'
+                          )}
+                        />
+                        <span
+                          className={cx(
+                            'relative mt-1.5 h-3 w-3 rounded-full ring-4 ring-surface',
+                            meta ? meta.dot : 'border-2 border-line-strong bg-surface'
+                          )}
+                        />
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <div className="min-w-0">
+                          <Link href={`/events/${e.id}`} className="font-medium text-ink hover:text-accent hover:underline">
                             {e.title}
                           </Link>
-                          {e.mandatory && (
-                            <span className="ml-2">
-                              <Badge tone="gold">Mandatory</Badge>
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-zinc-600">{e.category}</td>
-                        <td className="px-4 py-3">
-                          {status ? (
-                            <Badge tone={statusTone[status]}>{status}</Badge>
-                          ) : (
-                            <span className="text-xs text-zinc-400">Not marked</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </Card>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                            <span className="tabular-nums">{formatDate(e.event_date)}</span>
+                            <span>· {e.category}</span>
+                            {e.mandatory && <Badge tone="gold">Mandatory</Badge>}
+                          </p>
+                        </div>
+                        {meta ? <Badge tone={meta.tone}>{meta.label}</Badge> : <span className="text-xs text-muted">Not marked</span>}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </section>
         </>
       )}
-    </PageShell>
+    </AppShell>
   )
 }

@@ -1,14 +1,16 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { loadMembers } from '@/lib/data'
 import { errorMessage } from '@/lib/fetch-all'
 import { downloadCsv, parseCsv } from '@/lib/csv'
 import type { Member, MemberType } from '@/lib/types'
-import { Badge, Button, Card, ErrorText, MemberTypeBadge, } from '@/app/components/ui'
-import { PageShell } from '@/app/components/app-shell'
+import AppShell from '@/app/components/app-shell'
+import { IconAlert, IconCheck, IconChevronLeft, IconDownload, IconFile, IconUpload } from '@/app/components/icons'
+import { useToast } from '@/app/components/toast'
+import { Badge, Button, ErrorText, LinkButton, PageHeader, cx } from '@/app/components/ui'
 import type { MemberInput } from '../member-form'
 
 const TEMPLATE = 'name,roll_no,email,member_type,department\r\nJane Doe,CB.EN.U4CSE21001,jane@example.com,club,Tech\r\n'
@@ -28,8 +30,12 @@ const CHUNK = 200
 type Row = {
   line: number
   values: MemberInput
+  /** Cell text as it appears in the file, for showing invalid values. */
+  rawType: string
   status: 'ready' | 'skip' | 'error'
   message?: string
+  /** The column the error or skip reason belongs to, highlighted in the preview. */
+  field?: keyof MemberInput
 }
 
 function normaliseHeader(h: string) {
@@ -62,7 +68,8 @@ function buildRows(text: string, existing: Member[]): { rows: Row[]; error?: str
   const rows = table.slice(1).map((cells, i): Row => {
     const line = i + 2
     const cell = (k: keyof MemberInput) => (col[k] >= 0 ? (cells[col[k]] ?? '').trim() : '')
-    const type = parseType(cell('member_type'))
+    const rawType = cell('member_type')
+    const type = parseType(rawType)
     const values: MemberInput = {
       name: cell('name').replace(/\s+/g, ' '),
       roll_no: cell('roll_no') || null,
@@ -72,32 +79,45 @@ function buildRows(text: string, existing: Member[]): { rows: Row[]; error?: str
     }
     const roll = values.roll_no?.toLowerCase()
     const email = values.email
+    const base = { line, values, rawType }
 
-    if (!values.name) return { line, values, status: 'error', message: 'Name is missing' }
-    if (type === null) return { line, values, status: 'error', message: `Type "${cell('member_type')}" must be club or core` }
-    if (email && !EMAIL_RE.test(email)) return { line, values, status: 'error', message: 'Invalid email' }
-    if (roll && takenRoll.has(roll)) return { line, values, status: 'skip', message: 'Roll no already exists' }
-    if (email && takenEmail.has(email)) return { line, values, status: 'skip', message: 'Email already exists' }
+    if (!values.name) return { ...base, status: 'error', message: 'Name is missing', field: 'name' }
+    if (type === null) return { ...base, status: 'error', message: 'Type must be club or core', field: 'member_type' }
+    if (email && !EMAIL_RE.test(email)) return { ...base, status: 'error', message: 'Invalid email', field: 'email' }
+    if (roll && takenRoll.has(roll)) return { ...base, status: 'skip', message: 'Roll no already exists', field: 'roll_no' }
+    if (email && takenEmail.has(email)) return { ...base, status: 'skip', message: 'Email already exists', field: 'email' }
     if (roll && fileRoll.has(roll))
-      return { line, values, status: 'error', message: `Same roll no as line ${fileRoll.get(roll)}` }
+      return { ...base, status: 'error', message: `Same roll no as line ${fileRoll.get(roll)}`, field: 'roll_no' }
     if (email && fileEmail.has(email))
-      return { line, values, status: 'error', message: `Same email as line ${fileEmail.get(email)}` }
+      return { ...base, status: 'error', message: `Same email as line ${fileEmail.get(email)}`, field: 'email' }
 
     if (roll) fileRoll.set(roll, line)
     if (email) fileEmail.set(email, line)
-    return { line, values, status: 'ready' }
+    return { ...base, status: 'ready' }
   })
 
   return { rows }
 }
 
+const COLS: { key: keyof MemberInput; label: string }[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'roll_no', label: 'Roll No' },
+  { key: 'email', label: 'Email' },
+  { key: 'member_type', label: 'Type' },
+  { key: 'department', label: 'Department' },
+]
+
 export default function ImportView() {
+  const toast = useToast()
+  const inputRef = useRef<HTMLInputElement>(null)
   const [existing, setExisting] = useState<Member[] | null>(null)
   const [fileName, setFileName] = useState('')
   const [rows, setRows] = useState<Row[]>([])
   const [error, setError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
+  const [result, setResult] = useState<number | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [show, setShow] = useState<'all' | 'error' | 'skip' | 'ready'>('all')
 
   useEffect(() => {
     let ignore = false
@@ -117,12 +137,18 @@ export default function ImportView() {
     }),
     [rows]
   )
+  const shown = show === 'all' ? rows : rows.filter((r) => r.status === show)
 
   async function handleFile(file: File | undefined) {
     setError(null)
     setResult(null)
     setRows([])
+    setShow('all')
     if (!file || !existing) return
+    if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') {
+      setError('Please choose a .csv file. In Excel or Google Sheets use File → Download → CSV.')
+      return
+    }
     setFileName(file.name)
     const { rows, error } = buildRows(await file.text(), existing)
     if (error) setError(error)
@@ -144,9 +170,10 @@ export default function ImportView() {
         inserted += data?.length ?? 0
         setExisting((prev) => [...(prev ?? []), ...((data ?? []) as Member[])])
       }
-      setResult(`Imported ${inserted} member${inserted === 1 ? '' : 's'}.`)
+      setResult(inserted)
       setRows([])
       setFileName('')
+      toast({ tone: 'success', message: `Imported ${inserted} member${inserted === 1 ? '' : 's'}` })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -155,104 +182,184 @@ export default function ImportView() {
   }
 
   return (
-    <PageShell title="Import members from CSV">
-      <Link href="/members" className="text-sm text-blue-600 hover:underline">
-        ← Back to Members
-      </Link>
+    <AppShell>
+      <PageHeader
+        back={
+          <Link href="/members" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+            <IconChevronLeft size={16} /> Members
+          </Link>
+        }
+        eyebrow="Roster"
+        title="Import members"
+        description="Upload a CSV of your roster. You will see a preview before anything is saved."
+        actions={
+          <Button onClick={() => downloadCsv('amunso-members-template.csv', TEMPLATE)}>
+            <IconDownload size={16} /> Download template
+          </Button>
+        }
+      />
 
-      <Card className="space-y-3 p-4 text-sm">
-        <p>
-          Columns: <code className="rounded bg-zinc-100 px-1">name</code> (required),{' '}
-          <code className="rounded bg-zinc-100 px-1">roll_no</code>,{' '}
-          <code className="rounded bg-zinc-100 px-1">email</code>,{' '}
-          <code className="rounded bg-zinc-100 px-1">member_type</code> (club or core, blank = club),{' '}
-          <code className="rounded bg-zinc-100 px-1">department</code>. Members whose roll no or email already exists
-          are skipped.
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => downloadCsv('amunso-members-template.csv', TEMPLATE)}>Download template</Button>
-          <label className="inline-flex cursor-pointer items-center rounded-md border border-blue-600 bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700">
-            {existing ? 'Choose CSV file' : 'Loading...'}
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              className="sr-only"
-              disabled={!existing || importing}
-              onChange={(e) => {
-                handleFile(e.target.files?.[0])
-                e.target.value = ''
-              }}
-            />
-          </label>
-          {fileName && <span className="text-zinc-500">{fileName}</span>}
+      {/* Drop zone */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          void handleFile(e.dataTransfer.files?.[0])
+        }}
+        className={cx(
+          'rounded-xl border-2 border-dashed text-center transition-colors',
+          fileName
+            ? 'flex flex-wrap items-center gap-3 px-4 py-3 text-left'
+            : 'flex flex-col items-center px-6 py-10',
+          dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface'
+        )}
+      >
+        <div className={cx('rounded-full bg-sunken text-muted', fileName ? 'p-2' : 'mb-3 p-3')}>
+          {fileName ? <IconFile /> : <IconUpload />}
         </div>
-      </Card>
+        {fileName ? (
+          <p className="min-w-0 flex-1 truncate font-medium text-ink">{fileName}</p>
+        ) : (
+          <>
+            <p className="font-serif text-xl text-ink">Drop a CSV file here</p>
+            <p className="mt-1 max-w-md text-sm text-muted">
+              Columns: <strong className="font-medium text-ink">name</strong> (required), roll_no, email, member_type
+              (club or core, blank = club), department. People whose roll no or email already exists are skipped.
+            </p>
+          </>
+        )}
+        <Button
+          variant={fileName ? 'secondary' : 'primary'}
+          className={fileName ? undefined : 'mt-4'}
+          disabled={!existing || importing}
+          onClick={() => inputRef.current?.click()}
+        >
+          {existing ? (fileName ? 'Choose another file' : 'Choose CSV file') : 'Loading roster…'}
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            void handleFile(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+      </div>
 
       <ErrorText>{error}</ErrorText>
-      {result && (
-        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          {result}{' '}
-          <Link href="/members" className="font-medium underline">
+
+      {result !== null && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-present/30 bg-present-soft px-4 py-3 text-sm text-present">
+          <IconCheck size={18} />
+          <span className="flex-1">
+            Imported {result} member{result === 1 ? '' : 's'}.
+          </span>
+          <LinkButton href="/members" size="sm">
             View members
-          </Link>
-        </p>
+          </LinkButton>
+        </div>
       )}
 
       {rows.length > 0 && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2 text-sm">
-              <Badge tone="present">{counts.ready} ready</Badge>
-              <Badge tone="neutral">{counts.skip} skipped</Badge>
-              <Badge tone="absent">{counts.error} with errors</Badge>
+        <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          {/* Summary bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show rows">
+              {(
+                [
+                  ['all', `All ${rows.length}`],
+                  ['ready', `${counts.ready} ready`],
+                  ['skip', `${counts.skip} skipped`],
+                  ['error', `${counts.error} with errors`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setShow(k)}
+                  aria-pressed={show === k}
+                  className={cx(
+                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                    show === k ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-ink'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             <Button variant="primary" onClick={handleImport} disabled={importing || counts.ready === 0}>
-              {importing ? 'Importing...' : `Import ${counts.ready} member${counts.ready === 1 ? '' : 's'}`}
+              {importing ? 'Importing…' : `Import ${counts.ready} member${counts.ready === 1 ? '' : 's'}`}
             </Button>
           </div>
           {counts.error > 0 && (
-            <p className="text-xs text-zinc-500">Rows with errors are not imported. Fix them in the file and re-upload.</p>
+            <p className="flex items-center gap-2 border-b border-line bg-absent-soft px-4 py-2 text-xs text-absent">
+              <IconAlert size={14} /> Rows with errors are not imported. Fix them in the file and upload it again.
+            </p>
           )}
 
-          <Card className="max-h-[60vh] overflow-auto">
+          <div className="max-h-[60vh] overflow-auto">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 border-b border-zinc-200 bg-zinc-50 text-zinc-600">
+              <thead className="sticky top-0 z-10 bg-sunken text-xs text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Line</th>
-                  <th className="px-3 py-2 font-medium">Name</th>
-                  <th className="px-3 py-2 font-medium">Roll No</th>
-                  <th className="px-3 py-2 font-medium">Type</th>
-                  <th className="px-3 py-2 font-medium">Department</th>
+                  {COLS.map((c) => (
+                    <th key={c.key} className="px-3 py-2 font-medium">
+                      {c.label}
+                    </th>
+                  ))}
                   <th className="px-3 py-2 font-medium">Result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {rows.map((r) => (
-                  <tr key={r.line} className={r.status === 'error' ? 'bg-red-50' : r.status === 'skip' ? 'text-zinc-400' : ''}>
-                    <td className="px-3 py-2 tabular-nums text-zinc-500">{r.line}</td>
-                    <td className="px-3 py-2">
-                      {r.values.name || '—'}
-                      {r.values.email && <div className="text-xs text-zinc-500">{r.values.email}</div>}
-                    </td>
-                    <td className="px-3 py-2">{r.values.roll_no ?? '—'}</td>
-                    <td className="px-3 py-2">
-                      <MemberTypeBadge type={r.values.member_type} />
-                    </td>
-                    <td className="px-3 py-2">{r.values.department ?? '—'}</td>
+              <tbody className="divide-y divide-line">
+                {shown.map((r) => (
+                  <tr key={r.line} className={cx(r.status === 'skip' && 'text-muted', r.status === 'error' && 'bg-absent-soft/40')}>
+                    <td className="px-3 py-2 tabular-nums text-muted">{r.line}</td>
+                    {COLS.map((c) => {
+                      const flagged = r.field === c.key && r.status !== 'ready'
+                      const text =
+                        c.key === 'member_type'
+                          ? r.status === 'error' && r.field === 'member_type'
+                            ? r.rawType
+                            : r.values.member_type
+                          : r.values[c.key]
+                      return (
+                        <td key={c.key} className="px-3 py-2">
+                          <span
+                            className={cx(
+                              flagged &&
+                                (r.status === 'error'
+                                  ? 'rounded bg-absent-soft px-1.5 py-0.5 text-absent ring-1 ring-absent/40'
+                                  : 'rounded bg-sunken px-1.5 py-0.5 ring-1 ring-line-strong')
+                            )}
+                          >
+                            {text || (flagged ? '(empty)' : '—')}
+                          </span>
+                        </td>
+                      )
+                    })}
                     <td className="px-3 py-2 text-xs">
                       {r.status === 'ready' ? (
-                        <span className="text-emerald-700">Ready</span>
+                        <Badge tone="present">Ready</Badge>
+                      ) : r.status === 'skip' ? (
+                        <span>Skipped · {r.message}</span>
                       ) : (
-                        <span className={r.status === 'error' ? 'text-red-700' : ''}>{r.message}</span>
+                        <span className="font-medium text-absent">{r.message}</span>
                       )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </Card>
-        </>
+          </div>
+        </section>
       )}
-    </PageShell>
+    </AppShell>
   )
 }
