@@ -172,7 +172,7 @@ export function Avatar({ name, core, size = 'md' }: { name: string; core?: boole
     <span
       aria-hidden
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-navy font-semibold tracking-wide text-navy-ink',
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-navy font-semibold tracking-wide text-navy-ink dark:bg-line',
         core && 'ring-2 ring-gold ring-offset-2 ring-offset-surface',
         sizes[size]
       )}
@@ -276,7 +276,7 @@ export function KpiCard({
     </>
   )
   const cls = cx(
-    'rounded-xl border bg-surface p-4 text-left shadow-card sm:p-5',
+    'flex flex-col items-start justify-start rounded-xl border bg-surface p-4 text-left shadow-card sm:p-5',
     active ? 'border-accent ring-2 ring-accent/20' : 'border-line',
     emphasis && 'border-t-2 border-t-gold'
   )
