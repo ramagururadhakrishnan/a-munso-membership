@@ -28,7 +28,7 @@ export default function LoginPage() {
       return
     }
 
-    router.push('/events')
+    router.push('/dashboard')
     router.refresh()
   }
 

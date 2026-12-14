@@ -37,7 +37,7 @@ export async function proxy(request: NextRequest) {
 
   if (isLoggedIn && isLoginPage) {
     const url = request.nextUrl.clone()
-    url.pathname = '/events'
+    url.pathname = '/dashboard'
     return NextResponse.redirect(url)
   }
 
