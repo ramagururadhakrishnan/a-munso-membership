@@ -21,7 +21,7 @@ export default function Navbar() {
   }
 
   return (
-    <header className="no-print sticky top-0 z-20 border-b border-zinc-200 bg-white/95 backdrop-blur">
+    <header className="no-print border-b border-zinc-200 bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <Link href="/dashboard" className="shrink-0 font-semibold text-zinc-900">
